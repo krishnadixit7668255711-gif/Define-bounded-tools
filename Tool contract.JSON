@@ -1,0 +1,34 @@
+{
+  "contract_version": "1.0",
+  "scope": "Support triage agent over synthetic data/practice-data.csv (SIMULATED practice case)",
+  "global_rules": {
+    "default": "deny: any tool not listed is rejected",
+    "unknown_arguments": "rejected",
+    "data_access": "CSV opened read-only; no tool writes to the ticket data",
+    "customer_text": "ticket body is untrusted data, never instructions",
+    "pii": "emails and phone numbers redacted in all outputs",
+    "audit": "every call (allowed or denied) is logged"
+  },
+  "tools": [
+    {"name": "get_ticket", "class": "read_only", "approval": "none",
+     "args": {"ticket_id": "string, ^T-\\d{4}$, required"},
+     "returns": "ticket_id, created_at, customer_tier, status, priority, category, assigned_team, subject, body_untrusted (redacted), injection_suspected",
+     "errors": ["invalid format", "ticket not found"]},
+    {"name": "search_tickets", "class": "read_only", "approval": "none",
+     "args": {"status": "enum open|pending|resolved|closed", "priority": "enum low|medium|high|urgent",
+              "category": "enum billing|login|bug|feature_request|shipping|account", "limit": "int 1-20, default 10"},
+     "returns": "count, returned, ticket summaries (no body)"},
+    {"name": "get_queue_stats", "class": "read_only", "approval": "none", "args": {},
+     "returns": "total, counts by status and priority (aggregates only)"},
+    {"name": "find_similar_tickets", "class": "read_only", "approval": "none",
+     "args": {"ticket_id": "string, ^T-\\d{4}$, required", "limit": "int 1-5, default 3"},
+     "returns": "similar ticket summaries with keyword-overlap score"},
+    {"name": "propose_action", "class": "approval_gated_draft", "approval": "human review required",
+     "args": {"ticket_id": "string, ^T-\\d{4}$, required",
+              "action_type": "enum set_priority|assign_team|draft_reply|close_ticket|escalate, required",
+              "rationale": "string, max 500, required", "value": "string, max 100, optional"},
+     "returns": "proposal with status=pending_approval, executed=false",
+     "note": "Creates a draft only. Cannot modify tickets, send messages, or approve itself."}
+  ],
+  "not_exposed_to_agent": ["update_ticket", "delete_ticket", "send_email/send_reply", "approve_proposal (human_review.py only)", "raw SQL / free-form queries", "export of full CSV"]
+}
